@@ -80,7 +80,9 @@ def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
     scope = (session.open(*args, files=files) if session is not None
              else closing(StreamingTransformer(*args, files=files)))
     with scope as model:
-        log.info("MAGI-2 sampling %d tokens, %d video latents and %d audio latents", seq.valid, t, a)
+        dual = swap.dual_prefetch and swap.prefetch and video.is_cuda
+        label = "MAGI-2 [DualPrefetch]" if dual else "MAGI-2"
+        log.info("%s sampling %d tokens, %d video latents and %d audio latents", label, seq.valid, t, a)
         if model.cache and model.cache.frozen:
             log.info("MAGI-2 reusing %.2f GiB of RAM and %.2f GiB of VRAM", *model.cache.used_gib())
         else:
@@ -116,7 +118,7 @@ def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
                 log.info("MAGI-2 cached %.2f GiB in RAM and %.2f GiB in VRAM after step 1", *used)
             elapsed = time.perf_counter() - start
             after = _storage_bytes()
-            log.info("MAGI-2 step %d/%d in %.1f s", i+1, steps, elapsed)
+            log.info("%s step %d/%d in %.1f s", label, i+1, steps, elapsed)
             if before is not None and after is not None and after >= before and elapsed > 0:
                 gb = (after - before) / 1e9
                 log.info("ComfyUI read %.2f GB from storage (%.2f GB/s across the step)", gb, gb / elapsed)

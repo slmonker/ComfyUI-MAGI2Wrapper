@@ -8,6 +8,7 @@ import torch.nn.functional as F
 from safetensors import safe_open
 
 from . import magi2 as m
+from .dual_prefetch import DualBankReader
 from .grouped import (
     can_use_int8_grouped_mm,
     can_use_triton_swiglu,
@@ -157,7 +158,8 @@ def _experts(moe, x, options, interrupt, staging=None):
         and options.fast_grouped_mm and x.is_cuda
         and _cuda_headroom(x.device) >= max(_HIGH_VRAM_INT8_HEADROOM, rows * 96 * 1024 + 2 * _GIB)
     )
-    with BankReader(gate, down, x.device, prefetch, staging=staging) as reader:
+    reader_cls = DualBankReader if prefetch and options.dual_prefetch else BankReader
+    with reader_cls(gate, down, x.device, prefetch, staging=staging) as reader:
         if high_vram_int8:
             return _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bias)
         return _heads(moe, options, interrupt, reader, src, out, routing, bias)
@@ -481,7 +483,8 @@ class StreamingTransformer:
             raise ValueError(f"Expected MAGI-2 adapters and {self.cfg.num_layers} layer shards")
         self.options, self.on_layer, self.interrupt = options, on_layer, interrupt
         self._device = torch.device(device)
-        self._staging = PinnedStaging() if (options.prefetch and self._device.type == "cuda") else None
+        use_slabs = options.prefetch and not options.dual_prefetch and self._device.type == "cuda"
+        self._staging = PinnedStaging() if use_slabs else None
         self._disk_plan = None
         with safe_open(self.files[0], framework="pt", device="cpu") as f:
             with torch.device("meta"):

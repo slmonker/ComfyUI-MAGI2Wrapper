@@ -318,6 +318,20 @@ class MAGI2Sampler:
         return ((video, audio, float(fps), root / "audio_latent_stats.safetensors"),)
 
 
+class MAGI2DualPrefetchSampler(MAGI2Sampler):
+    DESCRIPTION = ("Stage up to two expert batches ahead on CUDA using two workers. "
+                   "Requires prefetch in Block Swap. May increase pinned RAM and GPU memory usage.")
+
+    def run(self, model, text, width, height, seconds, fps, steps, seed, first_frame=None):
+        from dataclasses import replace
+
+        # Keep the original loader output immutable and preserve its optional session.
+        root, swap, *rest = model
+        options = replace(swap, dual_prefetch=True)
+        return super().run((root, options, *rest), text, width, height, seconds,
+                           fps, steps, seed, first_frame=first_frame)
+
+
 class MAGI2Decode:
     CATEGORY = "MAGI-2"
     RETURN_TYPES = ("IMAGE", "AUDIO", "FLOAT")
@@ -368,6 +382,7 @@ _REGISTRY = [
     (MAGI2TextEncode, "MAGI-2 Text Encode"),
     (MAGI2EncodeFrame, "MAGI-2 Encode First Frame"),
     (MAGI2Sampler, "MAGI-2 Sampler"),
+    (MAGI2DualPrefetchSampler, "MAGI-2 Dual Prefetch Sampler"),
     (MAGI2Decode, "MAGI-2 Decode Video and Audio"),
 ]
 NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls, _ in _REGISTRY}

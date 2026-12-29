@@ -204,6 +204,7 @@ class Swap:
     fast_grouped_mm: bool = True
     ram_cache_gb: float = 0
     vram_cache_gb: float = 0
+    dual_prefetch: bool = False
 
     def __post_init__(self):
         if min(self.ram_cache_gb, self.vram_cache_gb) < 0:
